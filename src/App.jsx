@@ -1,34 +1,87 @@
-import { useRef } from 'react'
-import gsap from 'gsap'
-import { useGSAP } from '@gsap/react'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
+import { ScrollTrigger } from './lib/gsap'
+import { startSmoothScroll } from './lib/scroll'
+import { BootContext } from './context/cart'
+import CartProvider from './context/CartProvider'
+import Footer from './components/Footer'
+import Header from './components/Header'
+import { CartDrawer, Cursor, SearchOverlay, Toast } from './components/Overlays'
+import Preloader from './components/Preloader'
+import { TransitionProvider } from './components/Transition'
+import Checkout from './pages/Checkout'
+import Drinks from './pages/Drinks'
+import Home from './pages/Home'
+import Menu from './pages/Menu'
+import NotFound from './pages/NotFound'
+import Product from './pages/Product'
+import Story from './pages/Story'
 
-gsap.registerPlugin(useGSAP)
+const titles = { '/': 'Home', '/drinks': 'Our Drinks', '/menu': 'Menu', '/story': 'Our Story', '/checkout': 'Your order' }
 
-function App() {
-  const container = useRef(null)
+function Site() {
+  const { pathname } = useLocation()
+  const [search, setSearch] = useState(false)
+  const [closeSearch] = useState(() => () => setSearch(false))
 
-  useGSAP(
-    () => {
-      gsap.from('.reveal', {
-        y: 40,
-        opacity: 0,
-        duration: 0.8,
-        stagger: 0.15,
-        ease: 'power3.out',
-      })
-    },
-    { scope: container },
-  )
+  useEffect(() => {
+    setSearch(false)
+    document.title = `smoothies · ${titles[pathname] ?? 'Blended to order'}`
+  }, [pathname])
 
   return (
-    <main
-      ref={container}
-      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-neutral-950 px-6 text-center text-white"
-    >
-      <h1 className="reveal text-5xl font-bold">Smoothies</h1>
-      <p className="reveal text-neutral-400">React, Tailwind CSS and GSAP are ready.</p>
-    </main>
+    <>
+      <Header onSearch={() => setSearch(true)} />
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/drinks" element={<Drinks />} />
+          <Route path="/drinks/:id" element={<Product />} />
+          <Route path="/menu" element={<Menu />} />
+          <Route path="/story" element={<Story />} />
+          <Route path="/checkout" element={<Checkout />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+      {/* remounted per page so its scroll animation is measured after the new content */}
+      <Footer key={pathname} />
+      <CartDrawer />
+      <SearchOverlay open={search} onClose={closeSearch} />
+      <Toast />
+      <Cursor />
+    </>
   )
 }
 
-export default App
+export default function App() {
+  const [ready, setReady] = useState(false)
+  const [booted, setBooted] = useState(false)
+
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual'
+    ScrollTrigger.clearScrollMemory('manual')
+    return startSmoothScroll()
+  }, [])
+
+  useEffect(() => {
+    if (!booted) return
+    const t = setTimeout(() => ScrollTrigger.refresh(), 300)
+    return () => clearTimeout(t)
+  }, [booted])
+
+  return (
+    <BrowserRouter>
+      <div data-app-bg className="app-bg" aria-hidden="true" />
+      {ready && (
+        <BootContext.Provider value={booted}>
+          <CartProvider>
+            <TransitionProvider>
+              <Site />
+            </TransitionProvider>
+          </CartProvider>
+        </BootContext.Provider>
+      )}
+      <Preloader onReady={() => setReady(true)} onDone={() => setBooted(true)} />
+    </BrowserRouter>
+  )
+}
